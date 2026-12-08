@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Extensible Automático Kick + TikTok</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- CONTENEDOR MODO OVERLAY OBS -->
+  <div id="obs-overlay-root" class="obs-overlay-root hidden"></div>
+
+  <!-- PANEL PRINCIPAL DE CONTROL -->
+  <div id="dashboard-root" class="dashboard-container">
+    <header class="top-bar">
+      <div class="brand-title">
+        <h1>EXTENSIBLE AUTOMÁTICO <span>KICK + TIKTOK</span></h1>
+        <p>1 Sub Kick = 20m (1200s) • 1 KICK = 2s • 1 Moneda TikTok = 1s • Edición completa en vivo</p>
+      </div>
+      <div class="top-actions">
+        <button id="btn-copy-reloj" class="btn-cyan" type="button">Copiar URL Reloj OBS</button>
+        <button id="btn-copy-retos" class="btn-cyan-outline" type="button">Copiar URL Retos OBS</button>
+        <button id="btn-copy-chat" class="btn-purple-outline" type="button">Copiar URL Chat OBS</button>
+        <button id="btn-copy-donors" class="btn-cyan-outline" type="button">Copiar URL Donadores OBS</button>
+      </div>
+    </header>
+
+    <!-- GUÍA RÁPIDA OBS -->
+    <section class="card guide-card">
+      <div class="guide-header">
+        <span>⚡ Rutas para Fuentes de Navegador en OBS Studio (Sin fondo exterior):</span>
+        <button id="btn-toggle-urls" class="btn-small" type="button">Mostrar / Ocultar rutas</button>
+      </div>
+      <div id="obs-urls-box" class="obs-urls-grid four-cols">
+        <div class="url-item">
+          <label>Reloj (Marco Cian):</label>
+          <input id="url-reloj-input" type="text" readonly />
+        </div>
+        <div class="url-item">
+          <label>Retos (Marco Cian):</label>
+          <input id="url-retos-input" type="text" readonly />
+        </div>
+        <div class="url-item">
+          <label>Chat Unificado (Marco Morado):</label>
+          <input id="url-chat-input" type="text" readonly />
+        </div>
+        <div class="url-item">
+          <label>Top Donadores (Opcional):</label>
+          <input id="url-donors-input" type="text" readonly />
+        </div>
+      </div>
+    </section>
+
+    <!-- RELOJ PRINCIPAL -->
+    <section class="card timer-card">
+      <div class="timer-badges">
+        <span id="timer-status-badge" class="badge badge-paused">PAUSADO</span>
+        <span id="timer-added-badge" class="badge badge-added">TIEMPO AÑADIDO: +0m 0s</span>
+      </div>
+      <div id="timer-display" class="timer-digits">01:00:00</div>
+      <div id="conversion-summary" class="conversion-line">
+        1 Sub Kick = <strong>+20m (1200s)</strong> · 1 KICK = <strong>+2s</strong> · 1 Moneda TikTok = <strong>+1s</strong>
+      </div>
+    </section>
+
+    <!-- INTEGRACIONES, RETOS, DONADORES Y CHAT -->
+    <section class="grid-main">
+      <div class="col-left">
+        <!-- PLATAFORMAS -->
+        <div class="grid-two">
+          <div class="card platform-card">
+            <div class="card-head">
+              <span class="plat-title"><span class="icon-k">K</span> KICK LIVE</span>
+              <span id="kick-status" class="status-pill offline">OFFLINE</span>
+            </div>
+            <div class="form-row">
+              <input id="kick-channel-input" type="text" placeholder="Canal o Chatroom ID de Kick" />
+              <button id="btn-kick-connect" class="btn-green" type="button">Conectar</button>
+            </div>
+            <label class="checkbox-row">
+              <input id="kick-streamerbot-check" type="checkbox" />
+              <span>Escuchar Streamer.bot / Local Bridge (ws://localhost:8080)</span>
+            </label>
+            <div class="sim-buttons">
+              <button id="btn-sim-kick-sub" class="btn-dark" type="button">+1 Sub Kick (+20m)</button>
+              <button id="btn-sim-kick-100" class="btn-dark" type="button">+100 KICKs (+200s)</button>
+              <button id="btn-sim-kick-chat" class="btn-dark" type="button">Sim. Chat</button>
+            </div>
+          </div>
+
+          <div class="card platform-card">
+            <div class="card-head">
+              <span class="plat-title"><span class="icon-tt">♪</span> TIKTOK (TIKFINITY)</span>
+              <span id="tiktok-status" class="status-pill offline">OFFLINE</span>
+            </div>
+            <div class="form-row">
+              <input id="tiktok-ws-input" type="text" value="ws://localhost:21213/" />
+              <button id="btn-tiktok-connect" class="btn-pink" type="button">Conectar</button>
+            </div>
+            <p class="helper-text">Conecta directo con TikFinity Desktop (WebSocket local).</p>
+            <div class="sim-buttons">
+              <button id="btn-sim-tt-100" class="btn-dark" type="button">+100 Mon. TT (+100s)</button>
+              <button id="btn-sim-tt-500" class="btn-dark" type="button">+500 Mon. TT (+500s)</button>
+              <button id="btn-sim-tt-chat" class="btn-dark" type="button">Sim. Chat</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RETOS DESBLOQUEABLES (EDITABLES) -->
+        <div class="card challenges-card">
+          <div class="card-head">
+            <div>
+              <h2>🏆 RETOS DESBLOQUEABLES POR TIEMPO AÑADIDO</h2>
+              <p class="helper-text">Inician bloqueados (🔒) y se desbloquean automáticamente al sumar los minutos requeridos.</p>
+            </div>
+            <button id="btn-relock-all" type="button" class="btn-small">Bloquear todos</button>
+          </div>
+          <form id="challenge-form" class="challenge-add-row">
+            <input id="challenge-name-input" type="text" placeholder="Nombre del reto (ej. Ruleta de castigos...)" required />
+            <input id="challenge-min-input" type="number" min="1" placeholder="Meta (min)" required />
+            <button type="submit" class="btn-cyan">+ Agregar</button>
+          </form>
+          <div id="challenges-list" class="challenges-list"></div>
+        </div>
+
+        <!-- 2 LISTAS DE DONADORES (KICK Y TIKTOK) -->
+        <div class="grid-two">
+          <!-- DONADORES KICK -->
+          <div class="card donors-card">
+            <div class="card-head">
+              <span class="plat-title"><span class="icon-k">K</span> TOP DONADORES KICK</span>
+              <button id="btn-clear-kick-donors" type="button" class="btn-small">Limpiar</button>
+            </div>
+            <form id="kick-donor-form" class="donor-add-row">
+              <input id="kick-donor-user" type="text" placeholder="Usuario Kick" required />
+              <input id="kick-donor-amount" type="number" min="1" placeholder="Subs/KICKs" required />
+              <button type="submit" class="btn-green">+</button>
+            </form>
+            <div id="kick-donors-list" class="donors-list"></div>
+          </div>
+
+          <!-- DONADORES TIKTOK -->
+          <div class="card donors-card">
+            <div class="card-head">
+              <span class="plat-title"><span class="icon-tt">♪</span> TOP DONADORES TIKTOK</span>
+              <button id="btn-clear-tt-donors" type="button" class="btn-small">Limpiar</button>
+            </div>
+            <form id="tt-donor-form" class="donor-add-row">
+              <input id="tt-donor-user" type="text" placeholder="Usuario TikTok" required />
+              <input id="tt-donor-amount" type="number" min="1" placeholder="Monedas" required />
+              <button type="submit" class="btn-pink">+</button>
+            </form>
+            <div id="tt-donors-list" class="donors-list"></div>
+          </div>
+        </div>
+
+        <!-- CONTROL Y EDICIÓN DEL RELOJ -->
+        <div class="card controls-card">
+          <div class="card-head">
+            <h2>CONTROL Y EDICIÓN DEL TIEMPO</h2>
+            <span class="shortcuts-hint">Atajos: <strong>F1</strong> +1 Sub Kick · <strong>F2</strong> Pausar/Reanudar</span>
+          </div>
+          <div class="main-controls">
+            <button id="btn-toggle-timer" class="btn-cyan btn-lg" type="button">▶ Iniciar / Reanudar Reloj</button>
+            <button id="btn-reset-timer" class="btn-dark btn-lg" type="button">↻ Reiniciar Todo</button>
+          </div>
+          <div class="adjust-row">
+            <button type="button" class="btn-dark" data-adjust="-300">-5m</button>
+            <button type="button" class="btn-dark" data-adjust="-60">-1m</button>
+            <button type="button" class="btn-dark" data-adjust="60">+1m</button>
+            <button type="button" class="btn-dark" data-adjust="300">+5m</button>
+            <button type="button" class="btn-dark" data-adjust="600">+10m</button>
+          </div>
+
+          <!-- Edición exacta de reloj y tiempo añadido -->
+          <div class="edit-time-grid">
+            <div class="edit-box">
+              <label>Editar Reloj Exacto (HH:MM:SS):</label>
+              <div class="form-row">
+                <input id="exact-hms-input" type="text" placeholder="01:30:00" />
+                <button id="btn-set-exact-hms" type="button" class="btn-cyan">Aplicar</button>
+              </div>
+            </div>
+            <div class="edit-box">
+              <label>Editar Minutos Añadidos (para Retos):</label>
+              <div class="form-row">
+                <input id="exact-added-min-input" type="number" min="0" placeholder="Ej: 45" />
+                <button id="btn-set-added-min" type="button" class="btn-cyan">Fijar Añadido</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="conversions-grid">
+            <div class="conv-field">
+              <label for="conv-kick-sub">1 Sub Kick (seg)</label>
+              <input id="conv-kick-sub" type="number" min="1" value="1200" />
+            </div>
+            <div class="conv-field">
+              <label for="conv-kick-coin">1 KICK (seg)</label>
+              <input id="conv-kick-coin" type="number" min="0.1" step="0.1" value="2" />
+            </div>
+            <div class="conv-field">
+              <label for="conv-tt-coin">1 Moneda TT (seg)</label>
+              <input id="conv-tt-coin" type="number" min="0.1" step="0.1" value="1" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- COLUMNA DERECHA: CHAT UNIFICADO EDITABLE + HISTORIAL -->
+      <div class="col-right">
+        <div class="card chat-card">
+          <div class="card-head">
+            <div class="chat-title-group">
+              <h2>CHAT UNIFICADO</h2>
+              <span class="mini-badge kick-b">K</span>
+              <span class="mini-badge tt-b">♪</span>
+            </div>
+            <div class="chat-filters">
+              <button type="button" class="filter-btn active" data-filter="all">Todos</button>
+              <button type="button" class="filter-btn" data-filter="kick">Kick</button>
+              <button type="button" class="filter-btn" data-filter="tiktok">TikTok</button>
+              <button type="button" id="btn-clear-chat" class="filter-btn danger">✕</button>
+            </div>
+          </div>
+
+          <div id="chat-messages" class="chat-feed">
+            <div class="empty-state">Esperando mensajes de Kick y TikTok...</div>
+          </div>
+
+          <form id="chat-test-form" class="chat-tester">
+            <div class="tester-top">
+              <select id="test-chat-platform">
+                <option value="kick">Kick (K)</option>
+                <option value="tiktok">TikTok (♪)</option>
+              </select>
+              <input id="test-chat-user" type="text" placeholder="Usuario" />
+              <input id="test-chat-badge" type="text" placeholder="Insignia (SUB/MOD)" />
+            </div>
+            <div class="tester-bottom">
+              <input id="test-chat-msg" type="text" placeholder="Escribir o simular mensaje..." required />
+              <button type="submit" class="btn-cyan">Enviar</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card history-card">
+          <div class="card-head">
+            <h2>HISTORIAL EN VIVO</h2>
+            <button id="btn-clear-history" type="button" class="btn-small">Limpiar</button>
+          </div>
+          <div id="history-list" class="history-feed">
+            <div class="empty-state">Sin actividad registrada aún.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="js/state.js"></script>
+  <script src="js/integrations.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
