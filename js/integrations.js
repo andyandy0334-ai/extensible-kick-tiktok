@@ -11,25 +11,39 @@ function setStatusBadge(elId, isOnline) {
 }
 
 // =========================================================
-// 1. TIKTOK LIVE (VÍA TIKFINITY DESKTOP WS)
+// 1. TIKTOK LIVE (TIKFINITY LOCAL WS -> ws://localhost:21213/)
 // =========================================================
 function connectTikTok(wsUrl) {
   if (tiktokSocket) {
-    tiktokSocket.close();
+    try { tiktokSocket.close(); } catch (e) {}
     tiktokSocket = null;
   }
 
-  const url = (wsUrl || "").trim();
-  if (!url) return;
+  const url = (wsUrl || "ws://localhost:21213/").trim();
   appState.tiktokWsUrl = url;
   saveState(true);
 
   try {
     tiktokSocket = new WebSocket(url);
 
-    tiktokSocket.onopen = () => setStatusBadge("tiktok-status", true);
-    tiktokSocket.onclose = () => setStatusBadge("tiktok-status", false);
-    tiktokSocket.onerror = () => setStatusBadge("tiktok-status", false);
+    tiktokSocket.onopen = () => {
+      setStatusBadge("tiktok-status", true);
+      pushChatMessage({
+        platform: "tiktok",
+        user: "Sistema",
+        role: "INFO",
+        text: `Conectado a TikFinity (${url})`
+      });
+      if (typeof renderDashboard === "function") renderDashboard();
+    };
+
+    tiktokSocket.onclose = () => {
+      setStatusBadge("tiktok-status", false);
+    };
+
+    tiktokSocket.onerror = () => {
+      setStatusBadge("tiktok-status", false);
+    };
 
     tiktokSocket.onmessage = (event) => {
       try {
@@ -44,12 +58,14 @@ function connectTikTok(wsUrl) {
             role: data.isModerator ? "MOD" : "",
             text: data.comment || data.message || ""
           });
+          if (typeof renderDashboard === "function") renderDashboard();
         } else if (evtName === "gift") {
           const donorName = data.uniqueId || data.nickname || "TikTokUser";
           const coins = Number(data.diamondCount || data.coins || data.repeatCount || 1);
           const secs = coins * Number(appState.conversions.tiktokCoin || 1);
           registerDonor("tiktok", donorName, coins);
           addTime(secs, `${donorName} envió ${coins} monedas TT`, "tiktok");
+          if (typeof renderDashboard === "function") renderDashboard();
         }
       } catch (err) {}
     };
@@ -59,7 +75,7 @@ function connectTikTok(wsUrl) {
 }
 
 // =========================================================
-// 2. KICK LIVE (CHAT EN TIEMPO REAL POR CANAL O CHATROOM ID)
+// 2. KICK LIVE (POR CHATROOM ID NUMÉRICO O NOMBRE DE CANAL)
 // =========================================================
 async function resolveKickChatroomId(input) {
   const clean = String(input || "").trim().replace(/^@/, "");
@@ -68,15 +84,15 @@ async function resolveKickChatroomId(input) {
 
   const endpoints = [
     `https://kick.com/api/v2/channels/${encodeURIComponent(clean)}`,
-    `https://corsproxy.io/?${encodeURIComponent(`https://kick.com/api/v2/channels/${clean}`)}`
+    `https://corsproxy.io/?url=${encodeURIComponent(`https://kick.com/api/v2/channels/${clean}`)}`
   ];
 
   for (const url of endpoints) {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) continue;
       const json = await res.json();
-      const id = json?.chatroom?.id;
+      const id = json?.chatroom?.id || json?.chatroom_id;
       if (id) return String(id);
     } catch (e) {}
   }
@@ -89,7 +105,7 @@ async function connectKickChannel(channelOrId) {
   saveState(true);
 
   if (kickPusherSocket) {
-    kickPusherSocket.close();
+    try { kickPusherSocket.close(); } catch (e) {}
     kickPusherSocket = null;
   }
 
@@ -100,8 +116,14 @@ async function connectKickChannel(channelOrId) {
 
   const chatroomId = await resolveKickChatroomId(clean);
   if (!chatroomId) {
-    alert("No se pudo obtener el Chatroom ID automáticamente. Escribe el número de Chatroom ID de Kick.");
     setStatusBadge("kick-status", false);
+    pushChatMessage({
+      platform: "kick",
+      user: "Sistema",
+      role: "AVISO",
+      text: "Kick bloqueó la consulta por nombre. Escribe tu Chatroom ID numérico (solo números) y dale a Conectar."
+    });
+    if (typeof renderDashboard === "function") renderDashboard();
     return;
   }
 
@@ -118,6 +140,13 @@ async function connectKickChannel(channelOrId) {
         data: { auth: "", channel: `chatrooms.${chatroomId}.v2` }
       })
     );
+    pushChatMessage({
+      platform: "kick",
+      user: "Sistema",
+      role: "INFO",
+      text: `Chat de Kick conectado (Sala #${chatroomId})`
+    });
+    if (typeof renderDashboard === "function") renderDashboard();
   };
 
   kickPusherSocket.onclose = () => {
@@ -146,20 +175,21 @@ async function connectKickChannel(channelOrId) {
           role,
           text: msgData.content || ""
         });
+        if (typeof renderDashboard === "function") renderDashboard();
       }
     } catch (e) {}
   };
 }
 
 // =========================================================
-// 3. PUENTE LOCAL OPCIONAL PARA SUBS / KICKS (STREAMER.BOT)
+// 3. PUENTE LOCAL OPCIONAL (STREAMER.BOT -> ws://localhost:8080/)
 // =========================================================
 function connectStreamerBotBridge(enabled) {
   appState.useStreamerBot = Boolean(enabled);
   saveState(true);
 
   if (streamerBotSocket) {
-    streamerBotSocket.close();
+    try { streamerBotSocket.close(); } catch (e) {}
     streamerBotSocket = null;
   }
 
@@ -196,6 +226,7 @@ function connectStreamerBotBridge(enabled) {
             text: data.message || ""
           });
         }
+        if (typeof renderDashboard === "function") renderDashboard();
       } catch (e) {}
     };
   } catch (e) {}
