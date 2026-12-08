@@ -1,4 +1,5 @@
 let tiktokSocket = null;
+let kickPusherSocket = null;
 let streamerBotSocket = null;
 
 function setStatusBadge(elId, isOnline) {
@@ -9,7 +10,9 @@ function setStatusBadge(elId, isOnline) {
   el.classList.toggle("offline", !isOnline);
 }
 
-// Conexión a TikFinity WebSocket (ws://localhost:21213/)
+// =========================================================
+// 1. TIKTOK LIVE (VÍA TIKFINITY DESKTOP WS)
+// =========================================================
 function connectTikTok(wsUrl) {
   if (tiktokSocket) {
     tiktokSocket.close();
@@ -55,7 +58,102 @@ function connectTikTok(wsUrl) {
   }
 }
 
-// Puente local / Streamer.bot para Kick (ws://localhost:8080)
+// =========================================================
+// 2. KICK LIVE (CHAT EN TIEMPO REAL POR CANAL O CHATROOM ID)
+// =========================================================
+async function resolveKickChatroomId(input) {
+  const clean = String(input || "").trim().replace(/^@/, "");
+  if (!clean) return null;
+  if (/^\d+$/.test(clean)) return clean;
+
+  const endpoints = [
+    `https://kick.com/api/v2/channels/${encodeURIComponent(clean)}`,
+    `https://corsproxy.io/?${encodeURIComponent(`https://kick.com/api/v2/channels/${clean}`)}`
+  ];
+
+  for (const url of endpoints) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const json = await res.json();
+      const id = json?.chatroom?.id;
+      if (id) return String(id);
+    } catch (e) {}
+  }
+  return null;
+}
+
+async function connectKickChannel(channelOrId) {
+  const clean = (channelOrId || "").trim();
+  appState.kickChannel = clean;
+  saveState(true);
+
+  if (kickPusherSocket) {
+    kickPusherSocket.close();
+    kickPusherSocket = null;
+  }
+
+  if (!clean) {
+    setStatusBadge("kick-status", Boolean(appState.useStreamerBot));
+    return;
+  }
+
+  const chatroomId = await resolveKickChatroomId(clean);
+  if (!chatroomId) {
+    alert("No se pudo obtener el Chatroom ID automáticamente. Escribe el número de Chatroom ID de Kick.");
+    setStatusBadge("kick-status", false);
+    return;
+  }
+
+  const pusherUrl =
+    "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
+
+  kickPusherSocket = new WebSocket(pusherUrl);
+
+  kickPusherSocket.onopen = () => {
+    setStatusBadge("kick-status", true);
+    kickPusherSocket.send(
+      JSON.stringify({
+        event: "pusher:subscribe",
+        data: { auth: "", channel: `chatrooms.${chatroomId}.v2` }
+      })
+    );
+  };
+
+  kickPusherSocket.onclose = () => {
+    setStatusBadge("kick-status", Boolean(appState.useStreamerBot));
+  };
+
+  kickPusherSocket.onerror = () => {
+    setStatusBadge("kick-status", false);
+  };
+
+  kickPusherSocket.onmessage = (event) => {
+    try {
+      const packet = JSON.parse(event.data);
+      if (packet.event === "App\\Events\\ChatMessageEvent") {
+        const msgData = typeof packet.data === "string" ? JSON.parse(packet.data) : packet.data;
+        const sender = msgData?.sender || {};
+        const badges = sender?.identity?.badges || [];
+        let role = "";
+        if (badges.some((b) => b.type === "broadcaster")) role = "STREAMER";
+        else if (badges.some((b) => b.type === "moderator")) role = "MOD";
+        else if (badges.some((b) => b.type === "subscriber")) role = "SUB";
+
+        pushChatMessage({
+          platform: "kick",
+          user: sender.username || "KickUser",
+          role,
+          text: msgData.content || ""
+        });
+      }
+    } catch (e) {}
+  };
+}
+
+// =========================================================
+// 3. PUENTE LOCAL OPCIONAL PARA SUBS / KICKS (STREAMER.BOT)
+// =========================================================
 function connectStreamerBotBridge(enabled) {
   appState.useStreamerBot = Boolean(enabled);
   saveState(true);
@@ -66,15 +164,15 @@ function connectStreamerBotBridge(enabled) {
   }
 
   if (!enabled) {
-    setStatusBadge("kick-status", Boolean(appState.kickChannel));
+    setStatusBadge("kick-status", Boolean(kickPusherSocket && kickPusherSocket.readyState === 1));
     return;
   }
 
   try {
     streamerBotSocket = new WebSocket("ws://localhost:8080/");
     streamerBotSocket.onopen = () => setStatusBadge("kick-status", true);
-    streamerBotSocket.onclose = () => setStatusBadge("kick-status", Boolean(appState.kickChannel));
-    streamerBotSocket.onerror = () => setStatusBadge("kick-status", Boolean(appState.kickChannel));
+    streamerBotSocket.onclose = () =>
+      setStatusBadge("kick-status", Boolean(kickPusherSocket && kickPusherSocket.readyState === 1));
 
     streamerBotSocket.onmessage = (event) => {
       try {
@@ -100,14 +198,5 @@ function connectStreamerBotBridge(enabled) {
         }
       } catch (e) {}
     };
-  } catch (e) {
-    setStatusBadge("kick-status", false);
-  }
-}
-
-function connectKickChannel(channelName) {
-  const clean = (channelName || "").trim();
-  appState.kickChannel = clean;
-  saveState(true);
-  setStatusBadge("kick-status", Boolean(clean) || appState.useStreamerBot);
+  } catch (e) {}
 }
