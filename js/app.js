@@ -99,8 +99,8 @@ function renderObsOverlay() {
                   .map(
                     (d, i) => `
                   <div class="obs-challenge-row">
-                    <span class="obs-challenge-title">#${i + 1} ${escapeHtml(d.user)}</span>
-                    <span class="obs-challenge-goal">${d.amount} ${suffix}</span>
+                    <span class="obs-challenge-title">#${i + 1}${escapeHtml(d.user)}</span>
+                    <span class="obs-challenge-goal">${d.amount}${suffix}</span>
                   </div>
                 `
                   )
@@ -164,7 +164,6 @@ function renderDashboard() {
     ? "⏸ Pausar Reloj"
     : "▶ Iniciar / Reanudar Reloj";
 
-  // Retos (bloqueados hasta llegar al tiempo añadido, editables desde la web)
   const addedMinutes = appState.addedSeconds / 60;
   const challengesEl = document.getElementById("challenges-list");
   challengesEl.innerHTML = appState.challenges
@@ -191,11 +190,9 @@ function renderDashboard() {
     })
     .join("");
 
-  // Listas de donadores Kick y TikTok
   renderDonorsList("kick-donors-list", appState.kickDonors, "kick", "pts");
   renderDonorsList("tt-donors-list", appState.tiktokDonors, "tiktok", "mon");
 
-  // Chat unificado editable
   const filtered = appState.messages.filter((m) =>
     appState.chatFilter === "all" ? true : m.platform === appState.chatFilter
   );
@@ -225,7 +222,6 @@ function renderDashboard() {
     chatEl.scrollTop = chatEl.scrollHeight;
   }
 
-  // Historial
   const histEl = document.getElementById("history-list");
   if (!appState.history.length) {
     histEl.innerHTML = `<div class="empty-state">Sin actividad registrada aún.</div>`;
@@ -251,7 +247,6 @@ function renderAll() {
   }
 }
 
-// --- ACCIONES DE EDICIÓN DE RETOS ---
 window.editChallenge = function (id) {
   const ch = appState.challenges.find((c) => c.id === id);
   if (!ch) return;
@@ -295,7 +290,6 @@ window.deleteChallenge = function (id) {
   renderDashboard();
 };
 
-// --- ACCIONES DE EDICIÓN DE DONADORES ---
 window.editDonor = function (platform, id) {
   const list = platform === "tiktok" ? appState.tiktokDonors : appState.kickDonors;
   const item = list.find((d) => d.id === id);
@@ -325,313 +319,7 @@ window.deleteDonor = function (platform, id) {
   renderDashboard();
 };
 
-// --- ACCIONES DE EDICIÓN DE CHAT ---
 window.editChatMessage = function (id) {
   const msg = appState.messages.find((m) => m.id === id);
   if (!msg) return;
-  const newUser = prompt("Editar usuario:", msg.user);
-  if (newUser === null) return;
-  const newText = prompt("Editar mensaje:", msg.text);
-  if (newText === null) return;
-
-  if (newUser.trim()) msg.user = newUser.trim();
-  if (newText.trim()) msg.text = newText.trim();
-  saveState(true);
-  renderDashboard();
-};
-
-window.deleteChatMessage = function (id) {
-  appState.messages = appState.messages.filter((m) => m.id !== id);
-  saveState(true);
-  renderDashboard();
-};
-
-function setupEvents() {
-  if (obsMode) return;
-
-  const relojUrl = buildObsUrl("reloj");
-  const retosUrl = buildObsUrl("retos");
-  const chatUrl = buildObsUrl("chat");
-  const donorsUrl = buildObsUrl("donadores");
-
-  document.getElementById("url-reloj-input").value = relojUrl;
-  document.getElementById("url-retos-input").value = retosUrl;
-  document.getElementById("url-chat-input").value = chatUrl;
-  document.getElementById("url-donors-input").value = donorsUrl;
-
-  document.getElementById("btn-copy-reloj").addEventListener("click", () => copyText(relojUrl, "URL Reloj OBS copiada"));
-  document.getElementById("btn-copy-retos").addEventListener("click", () => copyText(retosUrl, "URL Retos OBS copiada"));
-  document.getElementById("btn-copy-chat").addEventListener("click", () => copyText(chatUrl, "URL Chat OBS copiada"));
-  document.getElementById("btn-copy-donors").addEventListener("click", () => copyText(donorsUrl, "URL Donadores OBS copiada"));
-
-  document.getElementById("btn-toggle-urls").addEventListener("click", () => {
-    document.getElementById("obs-urls-box").classList.toggle("hidden");
-  });
-
-  // Reloj y edición de tiempo
-  document.getElementById("btn-toggle-timer").addEventListener("click", () => {
-    appState.running = !appState.running;
-    saveState(true);
-    renderDashboard();
-  });
-
-  document.getElementById("btn-reset-timer").addEventListener("click", () => {
-    appState.running = false;
-    appState.remainingSeconds = 3600;
-    appState.addedSeconds = 0;
-    appState.challenges.forEach((c) => (c.unlocked = false));
-    saveState(true);
-    renderDashboard();
-  });
-
-  document.querySelectorAll("[data-adjust]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      addTime(Number(btn.dataset.adjust), "Ajuste rápido", "system");
-      renderDashboard();
-    });
-  });
-
-  document.getElementById("btn-set-exact-hms").addEventListener("click", () => {
-    const parsed = parseHMSToSeconds(document.getElementById("exact-hms-input").value);
-    if (parsed !== null) {
-      appState.remainingSeconds = parsed;
-      saveState(true);
-      renderDashboard();
-    }
-  });
-
-  document.getElementById("btn-set-added-min").addEventListener("click", () => {
-    const mins = Number(document.getElementById("exact-added-min-input").value);
-    if (!Number.isNaN(mins) && mins >= 0) {
-      appState.addedSeconds = Math.floor(mins * 60);
-      appState.challenges.forEach((ch) => {
-        ch.unlocked = mins >= Number(ch.goalMinutes);
-      });
-      saveState(true);
-      renderDashboard();
-    }
-  });
-
-  document.getElementById("btn-relock-all").addEventListener("click", () => {
-    appState.challenges.forEach((ch) => (ch.unlocked = false));
-    saveState(true);
-    renderDashboard();
-  });
-
-  // Conversiones
-  const convSub = document.getElementById("conv-kick-sub");
-  const convKick = document.getElementById("conv-kick-coin");
-  const convTt = document.getElementById("conv-tt-coin");
-  convSub.value = appState.conversions.kickSub;
-  convKick.value = appState.conversions.kickCoin;
-  convTt.value = appState.conversions.tiktokCoin;
-
-  function updateConversions() {
-    appState.conversions.kickSub = Math.max(1, Number(convSub.value) || 1200);
-    appState.conversions.kickCoin = Math.max(0.1, Number(convKick.value) || 2);
-    appState.conversions.tiktokCoin = Math.max(0.1, Number(convTt.value) || 1);
-    saveState(true);
-    renderDashboard();
-  }
-
-  convSub.addEventListener("change", updateConversions);
-  convKick.addEventListener("change", updateConversions);
-  convTt.addEventListener("change", updateConversions);
-
-  // Kick y TikTok
-  document.getElementById("kick-channel-input").value = appState.kickChannel || "";
-  document.getElementById("kick-streamerbot-check").checked = Boolean(appState.useStreamerBot);
-  document.getElementById("tiktok-ws-input").value = appState.tiktokWsUrl || "ws://localhost:21213/";
-
-  document.getElementById("btn-kick-connect").addEventListener("click", () => {
-    connectKickChannel(document.getElementById("kick-channel-input").value);
-  });
-
-  document.getElementById("kick-streamerbot-check").addEventListener("change", (e) => {
-    connectStreamerBotBridge(e.target.checked);
-  });
-
-  document.getElementById("btn-tiktok-connect").addEventListener("click", () => {
-    connectTikTok(document.getElementById("tiktok-ws-input").value);
-  });
-
-  // Simulaciones (también suman a donadores)
-  document.getElementById("btn-sim-kick-sub").addEventListener("click", () => {
-    const secs = Number(appState.conversions.kickSub || 1200);
-    registerDonor("kick", "SuscriptorKick", 1);
-    addTime(secs, "+1 Sub Kick", "kick");
-    renderDashboard();
-  });
-
-  document.getElementById("btn-sim-kick-100").addEventListener("click", () => {
-    const secs = 100 * Number(appState.conversions.kickCoin || 2);
-    registerDonor("kick", "DonadorKick", 100);
-    addTime(secs, "+100 KICKs", "kick");
-    renderDashboard();
-  });
-
-  document.getElementById("btn-sim-kick-chat").addEventListener("click", () => {
-    pushChatMessage({ platform: "kick", user: "ViewerKick", role: "SUB", text: "¡Vamos con todo en Kick!" });
-    renderDashboard();
-  });
-
-  document.getElementById("btn-sim-tt-100").addEventListener("click", () => {
-    const secs = 100 * Number(appState.conversions.tiktokCoin || 1);
-    registerDonor("tiktok", "DonadorTikTok", 100);
-    addTime(secs, "+100 Monedas TikTok", "tiktok");
-    renderDashboard();
-  });
-
-  document.getElementById("btn-sim-tt-500").addEventListener("click", () => {
-    const secs = 500 * Number(appState.conversions.tiktokCoin || 1);
-    registerDonor("tiktok", "VIPTikTok", 500);
-    addTime(secs, "+500 Monedas TikTok", "tiktok");
-    renderDashboard();
-  });
-
-  document.getElementById("btn-sim-tt-chat").addEventListener("click", () => {
-    pushChatMessage({ platform: "tiktok", user: "FanTikTok", role: "", text: "¡Saludos desde TikTok LIVE!" });
-    renderDashboard();
-  });
-
-  // Agregar donadores manualmente
-  document.getElementById("kick-donor-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const user = document.getElementById("kick-donor-user").value;
-    const amount = document.getElementById("kick-donor-amount").value;
-    registerDonor("kick", user, amount);
-    document.getElementById("kick-donor-user").value = "";
-    document.getElementById("kick-donor-amount").value = "";
-    saveState(true);
-    renderDashboard();
-  });
-
-  document.getElementById("tt-donor-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const user = document.getElementById("tt-donor-user").value;
-    const amount = document.getElementById("tt-donor-amount").value;
-    registerDonor("tiktok", user, amount);
-    document.getElementById("tt-donor-user").value = "";
-    document.getElementById("tt-donor-amount").value = "";
-    saveState(true);
-    renderDashboard();
-  });
-
-  document.getElementById("btn-clear-kick-donors").addEventListener("click", () => {
-    appState.kickDonors = [];
-    saveState(true);
-    renderDashboard();
-  });
-
-  document.getElementById("btn-clear-tt-donors").addEventListener("click", () => {
-    appState.tiktokDonors = [];
-    saveState(true);
-    renderDashboard();
-  });
-
-  // Agregar reto (inicia bloqueado 🔒)
-  document.getElementById("challenge-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const title = document.getElementById("challenge-name-input").value.trim();
-    const goalMinutes = Number(document.getElementById("challenge-min-input").value);
-    if (!title || !goalMinutes || goalMinutes < 1) return;
-
-    const addedMinutes = appState.addedSeconds / 60;
-    appState.challenges.push({
-      id: `c-${Date.now()}`,
-      title,
-      goalMinutes,
-      unlocked: addedMinutes >= goalMinutes
-    });
-    document.getElementById("challenge-name-input").value = "";
-    document.getElementById("challenge-min-input").value = "";
-    saveState(true);
-    renderDashboard();
-  });
-
-  // Chat
-  document.querySelectorAll(".filter-btn[data-filter]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".filter-btn[data-filter]").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      appState.chatFilter = btn.dataset.filter;
-      saveState(false);
-      renderDashboard();
-    });
-  });
-
-  document.getElementById("btn-clear-chat").addEventListener("click", () => {
-    appState.messages = [];
-    saveState(true);
-    renderDashboard();
-  });
-
-  document.getElementById("btn-clear-history").addEventListener("click", () => {
-    appState.history = [];
-    saveState(true);
-    renderDashboard();
-  });
-
-  document.getElementById("chat-test-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const platform = document.getElementById("test-chat-platform").value;
-    const user = document.getElementById("test-chat-user").value;
-    const role = document.getElementById("test-chat-badge").value;
-    const text = document.getElementById("test-chat-msg").value;
-    pushChatMessage({ platform, user, role, text });
-    document.getElementById("test-chat-msg").value = "";
-    renderDashboard();
-  });
-
-  // Atajos F1 y F2
-  window.addEventListener("keydown", (e) => {
-    if (e.key === "F1") {
-      e.preventDefault();
-      addTime(Number(appState.conversions.kickSub || 1200), "+1 Sub Kick (F1)", "kick");
-      renderDashboard();
-    } else if (e.key === "F2") {
-      e.preventDefault();
-      appState.running = !appState.running;
-      saveState(true);
-      renderDashboard();
-    }
-  });
-}
-
-function copyText(text, msg) {
-  navigator.clipboard?.writeText(text).then(() => {
-    alert(msg);
-  }).catch(() => {
-    prompt("Copia esta URL:", text);
-  });
-}
-
-setInterval(() => {
-  if (appState.running && appState.remainingSeconds > 0) {
-    appState.remainingSeconds -= 1;
-    if (appState.remainingSeconds === 0) {
-      appState.running = false;
-    }
-    saveState(true);
-    renderAll();
-  }
-}, 1000);
-
-if (syncChannel) {
-  syncChannel.onmessage = (event) => {
-    if (event.data && event.data.type === "STATE_UPDATE" && event.data.state) {
-      appState = event.data.state;
-      renderAll();
-    }
-  };
-}
-
-window.addEventListener("storage", (e) => {
-  if (e.key === STORAGE_KEY && e.newValue) {
-    appState = loadState();
-    renderAll();
-  }
-});
-
-setupEvents();
-renderAll();
+  const newUser =
