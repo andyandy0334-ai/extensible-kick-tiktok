@@ -11,7 +11,7 @@ function setStatusBadge(elId, isOnline) {
 }
 
 // =========================================================
-// 1. TIKTOK LIVE (TIKFINITY LOCAL WS -> ws://localhost:21213/)
+// 1. TIKTOK LIVE (VÍA TIKFINITY LOCAL WS)
 // =========================================================
 function connectTikTok(wsUrl) {
   if (tiktokSocket) {
@@ -32,7 +32,7 @@ function connectTikTok(wsUrl) {
         platform: "tiktok",
         user: "Sistema",
         role: "INFO",
-        text: `Conectado a TikFinity (${url})`
+        text: `TikTok conectado (${url})`
       });
       if (typeof renderDashboard === "function") renderDashboard();
     };
@@ -75,7 +75,7 @@ function connectTikTok(wsUrl) {
 }
 
 // =========================================================
-// 2. KICK LIVE (POR CHATROOM ID NUMÉRICO O NOMBRE DE CANAL)
+// 2. KICK LIVE (CHAT POR CHATROOM ID O NOMBRE DE CANAL)
 // =========================================================
 async function resolveKickChatroomId(input) {
   const clean = String(input || "").trim().replace(/^@/, "");
@@ -83,68 +83,15 @@ async function resolveKickChatroomId(input) {
   if (/^\d+$/.test(clean)) return clean;
 
   const endpoints = [
-    `https://kick.com/api/v2/channels/${encodeURIComponent(clean)}`,
-    `https://corsproxy.io/?url=${encodeURIComponent(`https://kick.com/api/v2/channels/${clean}`)}`
-  ];
-
-  for (const url of endpoints) {
-    try {
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) continue;
-      const json = await res.json();
-      const id = json?.chatroom?.id || json?.chatroom_id;
-      if (id) return String(id);
-    } catch (e) {}
-  }
-  return null;
-}
-
-async function connectKickChannel(channelOrId) {
-  const clean = (channelOrId || "").trim();
-  appState.kickChannel = clean;
-  saveState(true);
-
-  if (kickPusherSocket) {
-    try { kickPusherSocket.close(); } catch (e) {}
-    kickPusherSocket = null;
-  }
-
-  if (!clean) {
-    setStatusBadge("kick-status", Boolean(appState.useStreamerBot));
-    return;
-  }
-
-  const chatroomId = await resolveKickChatroomId(clean);
-  if (!chatroomId) {
-    setStatusBadge("kick-status", false);
-    pushChatMessage({
-      platform: "kick",
-      user: "Sistema",
-      role: "AVISO",
-      text: "Kick bloqueó la consulta por nombre. Escribe tu Chatroom ID numérico (solo números) y dale a Conectar."
-    });
-    if (typeof renderDashboard === "function") renderDashboard();
-    return;
-  }
-
-  const pusherUrl =
-    "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";
-
-  kickPusherSocket = new WebSocket(pusherUrl);
-
-  kickPusherSocket.onopen = () => {
-    setStatusBadge("kick-status", true);
-    kickPusherSocket.send(
-      JSON.stringify({
-        event: "pusher:subscribe",
-        data: { auth: "", channel: `chatrooms.${chatroomId}.v2` }
+    `https://kick.com/api/v2/channels/${encodeURIComponent(clean)}`, `https://api.allorigins.win/raw?url=${encodeURIComponent(`https://kick.com/api/v2/channels/${clean}`)}`,
+    `https://corsproxy.io/?url=${encodeURIComponent(`https://kick.com/api/v2/channels/${clean}`)}` ];  for (const url of endpoints) { try { const res = await fetch(url, { cache: "no-store" }); if (!res.ok) continue; const text = await res.text(); const json = JSON.parse(text); const id = json?.chatroom?.id \vert{}\vert{} json?.chatroom_id \vert{}\vert{} json?.id; if (id) return String(id); } catch (e) {} } return null; }  function openKickPusher(chatroomId) { if (kickPusherSocket) { try { kickPusherSocket.close(); } catch (e) {} kickPusherSocket = null; }  const pusherUrl = "wss://ws-us2.pusher.com/app/32cbd69e4b950bf97679?protocol=7&client=js&version=8.4.0-rc2&flash=false";  kickPusherSocket = new WebSocket(pusherUrl);  kickPusherSocket.onopen = () => { setStatusBadge("kick-status", true); kickPusherSocket.send( JSON.stringify({ event: "pusher:subscribe", data: { auth: "", channel: `chatrooms.${chatroomId}.v2` }
       })
     );
     pushChatMessage({
       platform: "kick",
       user: "Sistema",
       role: "INFO",
-      text: `Chat de Kick conectado (Sala #${chatroomId})`
+      text: `Kick conectado al chatroom #${chatroomId}`
     });
     if (typeof renderDashboard === "function") renderDashboard();
   };
@@ -154,7 +101,7 @@ async function connectKickChannel(channelOrId) {
   };
 
   kickPusherSocket.onerror = () => {
-    setStatusBadge("kick-status", false);
+    setStatusBadge("kick-status", Boolean(appState.useStreamerBot));
   };
 
   kickPusherSocket.onmessage = (event) => {
@@ -179,6 +126,37 @@ async function connectKickChannel(channelOrId) {
       }
     } catch (e) {}
   };
+}
+
+async function connectKickChannel(channelOrId) {
+  const clean = (channelOrId || "").trim();
+  appState.kickChannel = clean;
+  saveState(true);
+
+  if (kickPusherSocket) {
+    try { kickPusherSocket.close(); } catch (e) {}
+    kickPusherSocket = null;
+  }
+
+  if (!clean) {
+    setStatusBadge("kick-status", Boolean(appState.useStreamerBot));
+    return;
+  }
+
+  const chatroomId = await resolveKickChatroomId(clean);
+  if (!chatroomId) {
+    setStatusBadge("kick-status", Boolean(appState.useStreamerBot));
+    pushChatMessage({
+      platform: "kick",
+      user: "Sistema",
+      role: "AVISO",
+      text: "Kick bloqueó el nombre de canal. Escribe el número de Chatroom ID (solo dígitos) y pulsa Conectar."
+    });
+    if (typeof renderDashboard === "function") renderDashboard();
+    return;
+  }
+
+  openKickPusher(chatroomId);
 }
 
 // =========================================================
